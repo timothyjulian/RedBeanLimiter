@@ -92,7 +92,7 @@ A call consumes a permit before the method runs. Redis errors and invalid policy
 
 ## Test
 
-`mvn verify` checks Spring Boot auto-configuration, method interception, policy lookup, and failure behavior. To include atomicity and expiration checks against a disposable Redis instance listening locally on port `6379`:
+`mvn verify` checks Spring Boot auto-configuration, method interception, policy lookup, and failure behavior. Run the command below against a disposable Redis instance on local port `6379` to also test atomicity and expiration, plus the `429` responses, retry headers, and shared quotas across two running catalog instances.
 
 ```sh
 mvn verify -Dredbean.test.redis-port=6379
