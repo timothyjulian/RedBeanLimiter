@@ -1,0 +1,170 @@
+package io.github.timothyjulian.redbeanlimiter.autoconfigure;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+
+import io.github.timothyjulian.redbeanlimiter.RateLimit;
+import io.github.timothyjulian.redbeanlimiter.RateLimitExceededException;
+import io.github.timothyjulian.redbeanlimiter.RateLimitPolicy;
+import io.github.timothyjulian.redbeanlimiter.RateLimitPolicyProvider;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class RateLimitAutoConfigurationTest {
+
+    private final ApplicationContextRunner app = new ApplicationContextRunner()
+            .withUserConfiguration(TestApplication.class)
+            .withBean(StringRedisTemplate.class, () -> mock(StringRedisTemplate.class));
+
+    @Test
+    void bindsNamedPolicyAndUsesTheMethodArgumentAsThePartition() {
+        app.withPropertyValues(
+                "redbeanlimiter.key-prefix=test",
+                "redbeanlimiter.policies.catalog.permits=3",
+                "redbeanlimiter.policies.catalog.window=4s").run(context -> {
+            var redis = context.getBean(StringRedisTemplate.class);
+            when(redis.execute(any(), eq(List.of("test:catalog:YW5u")), eq("3"), eq("4000"))).thenReturn(0L);
+
+            assertThat(context.getBean(Catalog.class).browse("ann")).isEqualTo("ann");
+        });
+    }
+
+    @Test
+    void rejectsAnInlineLimitBeforeInvokingTheMethod() {
+        app.run(context -> {
+            var redis = context.getBean(StringRedisTemplate.class);
+            when(redis.execute(any(), eq(List.of("redbeanlimiter:featured:")), eq("2"), eq("1000"))).thenReturn(750L);
+            var catalog = context.getBean(Catalog.class);
+
+            assertThatThrownBy(catalog::featured)
+                    .isInstanceOfSatisfying(RateLimitExceededException.class, error -> {
+                        assertThat(error.getPolicy()).isEqualTo("featured");
+                        assertThat(error.getRetryAfter()).isEqualTo(Duration.ofMillis(750));
+                    });
+            assertThat(catalog.calls()).isZero();
+        });
+    }
+
+    @Test
+    void looksUpTheCurrentApplicationPolicyOnEveryCall() {
+        var policy = new AtomicReference<>(new RateLimitPolicy(1, Duration.ofSeconds(2)));
+        app.withBean(RateLimitPolicyProvider.class, () -> name -> policy.get()).run(context -> {
+            var redis = context.getBean(StringRedisTemplate.class);
+            var key = List.of("redbeanlimiter:catalog:YW5u");
+            when(redis.execute(any(), eq(key), eq("1"), eq("2000"))).thenReturn(0L);
+            when(redis.execute(any(), eq(key), eq("5"), eq("3000"))).thenReturn(0L);
+            var catalog = context.getBean(Catalog.class);
+
+            catalog.browse("ann");
+            policy.set(new RateLimitPolicy(5, Duration.ofSeconds(3)));
+            catalog.browse("ann");
+
+            verify(redis).execute(any(), eq(key), eq("1"), eq("2000"));
+            verify(redis).execute(any(), eq(key), eq("5"), eq("3000"));
+        });
+    }
+
+    @Test
+    void reportsATargetMethodFailureWithoutInvokingItAgain() {
+        app.run(context -> {
+            var redis = context.getBean(StringRedisTemplate.class);
+            when(redis.execute(any(), eq(List.of("redbeanlimiter:failed:")), eq("1"), eq("1000"))).thenReturn(0L);
+            var catalog = context.getBean(Catalog.class);
+
+            assertThatThrownBy(catalog::failure).isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Catalog refresh failed");
+            assertThat(catalog.calls()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void preventsExecutionWhenRedisIsUnavailable() {
+        app.run(context -> {
+            var redis = context.getBean(StringRedisTemplate.class);
+            when(redis.execute(any(), eq(List.of("redbeanlimiter:featured:")), eq("2"), eq("1000")))
+                    .thenThrow(new RedisConnectionFailureException("Redis unavailable"));
+            var catalog = context.getBean(Catalog.class);
+
+            assertThatThrownBy(catalog::featured).isInstanceOf(RedisConnectionFailureException.class);
+            assertThat(catalog.calls()).isZero();
+        });
+    }
+
+    @Test
+    void reportsUnknownPoliciesBeforeCallingRedis() {
+        app.run(context -> {
+            assertThatThrownBy(context.getBean(Catalog.class)::unknown)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Missing rate limit policy: missing");
+            verify(context.getBean(StringRedisTemplate.class), never())
+                    .execute(any(), anyList(), anyString(), anyString());
+        });
+    }
+
+    @Test
+    void disabledLimiterDoesNotCallRedis() {
+        app.withPropertyValues("redbeanlimiter.enabled=false").run(context -> {
+            assertThat(context.getBean(Catalog.class).featured()).isEqualTo("Juniper lamp");
+            verify(context.getBean(StringRedisTemplate.class), never())
+                    .execute(any(), anyList(), anyString(), anyString());
+        });
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @EnableAutoConfiguration
+    static class TestApplication {
+
+        @Bean
+        Catalog catalog() {
+            return new Catalog();
+        }
+    }
+
+    static class Catalog {
+
+        private int calls;
+
+        @RateLimit(value = "catalog", key = "#reader")
+        public String browse(String reader) {
+            return reader;
+        }
+
+        @RateLimit(value = "featured", permits = 2, window = "1s")
+        public String featured() {
+            calls++;
+            return "Juniper lamp";
+        }
+
+        @RateLimit(value = "failed", permits = 1, window = "1s")
+        public void failure() {
+            calls++;
+            throw new IllegalStateException("Catalog refresh failed");
+        }
+
+        @RateLimit("missing")
+        public void unknown() {
+            calls++;
+        }
+
+        public int calls() {
+            return calls;
+        }
+    }
+}
