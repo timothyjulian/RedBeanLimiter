@@ -6,11 +6,15 @@
     <parent>
         <groupId>io.github.timothyjulian</groupId>
         <artifactId>redbeanlimiter</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.1.0</version>
     </parent>
 
     <artifactId>redbeanlimiter-example</artifactId>
     <name>RedBeanLimiter Catalog Example</name>
+
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+    </properties>
 
     <dependencies>
         <dependency>

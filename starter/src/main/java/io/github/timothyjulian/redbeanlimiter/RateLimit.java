@@ -12,15 +12,18 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface RateLimit {
 
-    /** Policy name. Methods using the same name and key share a quota. */
+    /** {@return the policy name} Methods using the same name and key share a quota. */
     String value();
 
-    /** Optional SpEL expression that returns a nonblank string, such as {@code #p0}. */
+    /**
+     * {@return a SpEL expression for a nonblank partition key, or an empty string for one shared counter}
+     * For example, {@code #p0} uses the first method argument.
+     */
     String key() default "";
 
-    /** Inline permit count. Leave both inline fields at their defaults to use a named policy. */
+    /** {@return the inline permit count} Leave both inline fields at their defaults to use a named policy. */
     int permits() default 0;
 
-    /** Inline window as a Spring Boot duration such as {@code 10s} or {@code PT1M}. */
+    /** {@return the inline window as a Spring Boot duration such as {@code 10s} or {@code PT1M}} */
     String window() default "";
 }

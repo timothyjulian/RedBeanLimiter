@@ -2,9 +2,19 @@ package io.github.timothyjulian.redbeanlimiter;
 
 import java.time.Duration;
 
-/** The number of permitted calls and the length of their fixed window. */
+/**
+ * A quota applied to a fixed window.
+ * @param permits positive number of calls allowed per window
+ * @param window positive duration representable in whole milliseconds
+ */
 public record RateLimitPolicy(int permits, Duration window) {
 
+    /**
+     * Creates a fixed-window quota.
+     * @param permits number of calls allowed per window
+     * @param window duration of the window
+     * @throws IllegalArgumentException if the count or duration is invalid
+     */
     public RateLimitPolicy {
         if (permits < 1) {
             throw new IllegalArgumentException("Rate limit permits must be positive");
