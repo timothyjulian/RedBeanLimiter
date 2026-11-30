@@ -2,8 +2,11 @@ package io.github.timothyjulian.redbeanlimiter.autoconfigure;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.github.timothyjulian.redbeanlimiter.DynamicRateLimit;
+import io.github.timothyjulian.redbeanlimiter.DynamicRateLimitSourceData;
 import io.github.timothyjulian.redbeanlimiter.RateLimit;
 import io.github.timothyjulian.redbeanlimiter.RateLimitExceededException;
 import io.github.timothyjulian.redbeanlimiter.RateLimitPolicy;
@@ -85,6 +88,77 @@ class RateLimitAutoConfigurationTest {
     }
 
     @Test
+    void resolvesTheDynamicKeyAndQuotaForEachCall() throws Throwable {
+        var source = mock(DynamicRateLimitSourceData.class);
+        when(source.getKey("catalog.live")).thenReturn("reader:ann", "reader:sam");
+        when(source.getLimit("catalog.live")).thenReturn(1L, 3_000_000_000L);
+        when(source.getWindow("catalog.live")).thenReturn(2L, 400L);
+        when(source.getTimeUnit("catalog.live")).thenReturn(TimeUnit.MINUTES, TimeUnit.MILLISECONDS);
+
+        app.withBean(DynamicRateLimitSourceData.class, () -> source).run(context -> {
+            var redis = context.getBean(StringRedisTemplate.class);
+            when(redis.execute(any(), eq(List.of("reader:ann")), eq("1"), eq("120000"))).thenReturn(0L);
+            when(redis.execute(any(), eq(List.of("reader:sam")), eq("3000000000"), eq("400"))).thenReturn(250L);
+            var catalog = context.getBean(Catalog.class);
+
+            catalog.dynamic(false);
+            assertThatThrownBy(() -> catalog.dynamic(false))
+                    .isInstanceOfSatisfying(RateLimitExceededException.class, error -> {
+                        assertThat(error.getPolicy()).isEqualTo("catalog.live");
+                        assertThat(error.getRetryAfter()).isEqualTo(Duration.ofMillis(250));
+                    });
+            assertThat(catalog.calls()).isEqualTo(1);
+            verify(redis).execute(any(), eq(List.of("reader:ann")), eq("1"), eq("120000"));
+        });
+    }
+
+    @Test
+    void skipsRedisWhenTheDynamicSourceIsMissing() {
+        app.run(context -> {
+            var catalog = context.getBean(Catalog.class);
+            catalog.dynamic(false);
+            assertThat(catalog.calls()).isEqualTo(1);
+            verify(context.getBean(StringRedisTemplate.class), never())
+                    .execute(any(), anyList(), anyString(), anyString());
+        });
+    }
+
+    @Test
+    void skipsRedisWhenTheDynamicSourceCannotReadTheQuota() throws Throwable {
+        var source = mock(DynamicRateLimitSourceData.class);
+        when(source.getLimit("catalog.live")).thenThrow(new IllegalStateException("Quota configuration unavailable"));
+        app.withBean(DynamicRateLimitSourceData.class, () -> source).run(context -> {
+            var catalog = context.getBean(Catalog.class);
+            catalog.dynamic(false);
+            assertThat(catalog.calls()).isEqualTo(1);
+            verify(context.getBean(StringRedisTemplate.class), never())
+                    .execute(any(), anyList(), anyString(), anyString());
+        });
+    }
+
+    @Test
+    void continuesOnDynamicRedisFailureAndDoesNotRetryTheTarget() throws Throwable {
+        var source = mock(DynamicRateLimitSourceData.class);
+        when(source.getKey("catalog.live")).thenReturn("reader:ann");
+        when(source.getLimit("catalog.live")).thenReturn(1L);
+        when(source.getWindow("catalog.live")).thenReturn(2L);
+        when(source.getTimeUnit("catalog.live")).thenReturn(TimeUnit.SECONDS);
+
+        app.withBean(DynamicRateLimitSourceData.class, () -> source).run(context -> {
+            var redis = context.getBean(StringRedisTemplate.class);
+            when(redis.execute(any(), eq(List.of("reader:ann")), eq("1"), eq("2000")))
+                    .thenThrow(new RedisConnectionFailureException("Redis unavailable"))
+                    .thenReturn(0L);
+            var catalog = context.getBean(Catalog.class);
+
+            catalog.dynamic(false);
+            assertThatThrownBy(() -> catalog.dynamic(true)).isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Catalog refresh failed");
+            assertThat(catalog.calls()).isEqualTo(2);
+        });
+    }
+
+    @Test
     void reportsATargetMethodFailureWithoutInvokingItAgain() {
         app.run(context -> {
             var redis = context.getBean(StringRedisTemplate.class);
@@ -157,6 +231,14 @@ class RateLimitAutoConfigurationTest {
         @RateLimit(value = "catalog", key = "#reader")
         public String browse(String reader) {
             return reader;
+        }
+
+        @DynamicRateLimit(sourceContext = "catalog.live", source = DynamicRateLimitSourceData.class)
+        public void dynamic(boolean fail) {
+            calls++;
+            if (fail) {
+                throw new IllegalStateException("Catalog refresh failed");
+            }
         }
 
         @RateLimit(value = "featured", permits = 2, window = "1s")

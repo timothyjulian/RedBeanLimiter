@@ -19,8 +19,11 @@ final class RedisFixedWindow {
     }
 
     long retryAfterMillis(String key, RateLimitPolicy policy) {
-        Long result = redis.execute(ACQUIRE, List.of(key), Integer.toString(policy.permits()),
-                Long.toString(policy.window().toMillis()));
+        return retryAfterMillis(key, policy.permits(), policy.window().toMillis());
+    }
+
+    long retryAfterMillis(String key, long permits, long windowMillis) {
+        Long result = redis.execute(ACQUIRE, List.of(key), Long.toString(permits), Long.toString(windowMillis));
         if (result == null || result < 0) {
             throw new IllegalStateException("Redis did not return a valid rate limit decision");
         }

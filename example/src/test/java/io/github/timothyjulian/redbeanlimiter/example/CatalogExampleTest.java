@@ -6,6 +6,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.MapPropertySource;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -22,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CatalogExampleTest {
 
     @Test
-    void enforcesNamedAndInlineQuotasAcrossCatalogInstances() throws IOException, InterruptedException {
+    void enforcesDynamicAndInlineQuotasAcrossCatalogInstances() throws IOException, InterruptedException {
         String keyPrefix = "catalog-example-test:" + UUID.randomUUID();
         try (var first = startCatalog(keyPrefix);
              var second = startCatalog(keyPrefix);
@@ -35,6 +37,11 @@ class CatalogExampleTest {
             assertEquals(200, get(client, firstPort, "/catalog", "robin").statusCode());
             assertLimited(get(client, secondPort, "/catalog", "robin"), "catalog");
             assertEquals(200, get(client, secondPort, "/catalog", "sam").statusCode());
+
+            second.getEnvironment().getPropertySources().addFirst(new MapPropertySource(
+                    "updated-quota", Map.of("redbeanlimiter.policies.catalog.permits", "4")));
+            assertEquals(200, get(client, secondPort, "/catalog", "robin").statusCode());
+            assertLimited(get(client, secondPort, "/catalog", "robin"), "catalog");
 
             assertEquals(200, get(client, firstPort, "/catalog/featured", "robin").statusCode());
             assertEquals(200, get(client, secondPort, "/catalog/featured", "sam").statusCode());
