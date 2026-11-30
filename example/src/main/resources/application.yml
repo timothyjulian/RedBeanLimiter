@@ -1,0 +1,17 @@
+server:
+  address: 127.0.0.1
+
+spring:
+  application:
+    name: redbeanlimiter-example
+  data:
+    redis:
+      host: 127.0.0.1
+      timeout: 2s
+
+redbeanlimiter:
+  key-prefix: catalog-demo
+  policies:
+    catalog:
+      permits: 3
+      window: 10s
