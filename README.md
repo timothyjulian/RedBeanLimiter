@@ -22,7 +22,7 @@ Each reader gets five calls per ten-second window. Omit `key` to use one quota f
 
 ## Try the catalog example
 
-Use Java 17+, Maven 3.6.3+, and Redis. The example connects to Redis on `127.0.0.1:6379`. To start a disposable Redis instance, run this in a separate terminal.
+Use JDK 25, Maven 3.6.3+, and Redis. The example connects to Redis on `127.0.0.1:6379`. To start a disposable Redis instance, run this in a separate terminal.
 
 ```sh
 redis-server --bind 127.0.0.1 --port 6379 --save '' --appendonly no
@@ -48,7 +48,7 @@ done
 
 ## Use the starter
 
-Run `mvn install` from this repository. Add the starter to a Spring Boot 4.1 application and use Spring Boot's `spring.data.redis.*` settings to connect to Redis.
+Run `mvn install` from this repository. Add the starter to a Spring Boot 4.1 application running on Java 25 and use Spring Boot's `spring.data.redis.*` settings to connect to Redis.
 
 ```xml
 <dependency>
