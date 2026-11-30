@@ -75,6 +75,9 @@ class RateLimitAspect {
             limit = source.getLimit(sourceContext);
             window = source.getWindow(sourceContext);
             unit = source.getTimeUnit(sourceContext);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw interrupted;
         } catch (Exception failure) {
             LOGGER.warn("Skipping dynamic rate limit for {} after a source lookup failure", sourceContext, failure);
             return call.proceed();

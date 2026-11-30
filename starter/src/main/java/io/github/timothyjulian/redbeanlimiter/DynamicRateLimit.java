@@ -15,6 +15,6 @@ public @interface DynamicRateLimit {
     /** Context passed to the source and reported when the quota is exceeded. */
     String sourceContext();
 
-    /** Spring bean that supplies the Redis key and quota. */
+    /** Type of the Spring bean that supplies the key and quota. Use its interface for a JDK proxy. */
     Class<? extends DynamicRateLimitSourceData> source();
 }

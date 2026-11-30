@@ -9,7 +9,7 @@ public List<String> catalog(@RequestHeader("X-Demo-Reader") String reader) {
 }
 ```
 
-Implement `DynamicRateLimitSourceData` and register it as a Spring bean. Its `getKey`, `getLimit`, `getWindow`, and `getTimeUnit` methods receive `sourceContext`. The catalog source reads the reader ID from the current request and the quota from Spring configuration. A source can also read from a database or another application-owned store. [CatalogRateLimitSourceData.java](example/src/main/java/io/github/timothyjulian/redbeanlimiter/example/CatalogRateLimitSourceData.java)
+Implement `DynamicRateLimitSourceData` and register it as a Spring bean. If Spring exposes the bean through a JDK proxy, use its source interface in the annotation. Its `getKey`, `getLimit`, `getWindow`, and `getTimeUnit` methods receive `sourceContext`. The catalog source reads the reader ID from the current request and the quota from Spring configuration. A source can also read from a database or another application-owned store. [CatalogRateLimitSourceData.java](example/src/main/java/io/github/timothyjulian/redbeanlimiter/example/CatalogRateLimitSourceData.java)
 
 `getKey` returns the full Redis key, including any application or environment prefix the source needs. The limit and window must be positive, and the window must be a whole number of milliseconds. `RateLimitExceededException.getPolicy()` reports `sourceContext` for dynamic quotas.
 
@@ -37,7 +37,9 @@ for request in 1 2 3 4; do
 done
 ```
 
-The catalog source reads `redbeanlimiter.policies.catalog.permits` and `redbeanlimiter.policies.catalog.window` on each request. `GET /catalog/featured` uses an inline quota of two calls per ten seconds across all readers. Run a second copy of the JAR with `--server.port=8081` and split the requests between ports to see the shared limit.
+The catalog reads `catalog.quota.permits` and `catalog.quota.window` on each request. These settings default to the existing `redbeanlimiter.policies.catalog.*` values. Use `catalog.quota.permits` for limits above 2,147,483,647. The example keeps the per-reader Redis keys used by the earlier `@RateLimit` catalog.
+
+`GET /catalog/featured` uses an inline quota of two calls per ten seconds across all readers. Run a second copy of the JAR with `--server.port=8081` and split the requests between ports to see the shared limit.
 
 ## Use the starter
 
@@ -83,7 +85,7 @@ The first admitted call starts a fixed window. One atomic Lua script creates the
 
 A call consumes a permit before the method runs. The library throws `RateLimitExceededException` for an exhausted quota and exposes its retry duration. The example maps that exception to HTTP `429`.
 
-`@DynamicRateLimit` logs a warning and calls the method if Spring cannot resolve the source bean, the source throws an exception, or the Redis check fails. Invalid quota values returned by the source fail before the method runs. `@RateLimit` propagates Redis errors and invalid policy configuration to the caller.
+If a source lookup throws `InterruptedException`, `@DynamicRateLimit` restores the thread's interrupt flag and propagates the exception before invoking the method. For other source lookup exceptions and Redis failures, it logs a warning and allows the call. Invalid quota values returned by the source fail before the method runs. `@RateLimit` propagates Redis errors and invalid policy configuration to the caller.
 
 ## Test
 

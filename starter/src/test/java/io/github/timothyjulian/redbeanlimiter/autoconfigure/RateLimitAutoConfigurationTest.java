@@ -13,6 +13,7 @@ import io.github.timothyjulian.redbeanlimiter.RateLimitPolicy;
 import io.github.timothyjulian.redbeanlimiter.RateLimitPolicyProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -137,6 +138,47 @@ class RateLimitAutoConfigurationTest {
     }
 
     @Test
+    void anInterruptedSourceCancelsTheMethodCall() throws Throwable {
+        var source = mock(DynamicRateLimitSourceData.class);
+        when(source.getKey("catalog.live")).thenThrow(new InterruptedException("lookup cancelled"));
+
+        app.withBean(DynamicRateLimitSourceData.class, () -> source).run(context -> {
+            var catalog = context.getBean(Catalog.class);
+            try {
+                assertThatThrownBy(() -> catalog.dynamic(false)).isInstanceOf(InterruptedException.class);
+                assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            } finally {
+                Thread.interrupted();
+            }
+            assertThat(catalog.calls()).isZero();
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "' ', 1, 1, SECONDS",
+            "reader, 0, 1, SECONDS",
+            "reader, 1, 0, SECONDS",
+            "reader, 1, 1,",
+            "reader, 1, 1500, MICROSECONDS"
+    })
+    void rejectsInvalidDynamicValuesBeforeRedis(String key, long permits, long window, TimeUnit unit) throws Throwable {
+        var source = mock(DynamicRateLimitSourceData.class);
+        when(source.getKey("catalog.live")).thenReturn(key);
+        when(source.getLimit("catalog.live")).thenReturn(permits);
+        when(source.getWindow("catalog.live")).thenReturn(window);
+        when(source.getTimeUnit("catalog.live")).thenReturn(unit);
+
+        app.withBean(DynamicRateLimitSourceData.class, () -> source).run(context -> {
+            var catalog = context.getBean(Catalog.class);
+            assertThatThrownBy(() -> catalog.dynamic(false)).isInstanceOf(IllegalArgumentException.class);
+            assertThat(catalog.calls()).isZero();
+            verify(context.getBean(StringRedisTemplate.class), never())
+                    .execute(any(), anyList(), anyString(), anyString());
+        });
+    }
+
+    @Test
     void continuesOnDynamicRedisFailureAndDoesNotRetryTheTarget() throws Throwable {
         var source = mock(DynamicRateLimitSourceData.class);
         when(source.getKey("catalog.live")).thenReturn("reader:ann");
@@ -234,7 +276,7 @@ class RateLimitAutoConfigurationTest {
         }
 
         @DynamicRateLimit(sourceContext = "catalog.live", source = DynamicRateLimitSourceData.class)
-        public void dynamic(boolean fail) {
+        public void dynamic(boolean fail) throws InterruptedException {
             calls++;
             if (fail) {
                 throw new IllegalStateException("Catalog refresh failed");
