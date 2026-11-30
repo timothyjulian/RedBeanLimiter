@@ -62,7 +62,7 @@ Run `mvn install` from this repository. Add the starter to a Spring Boot 4.1 app
 - **Named quota.** Use `@RateLimit("search")` and set `redbeanlimiter.policies.search.permits` and `window` in application configuration.
 - **Application-provided quota.** Register a `RateLimitPolicyProvider` bean to resolve named policies on each call. Return a `RateLimitPolicy` with both the permit count and window. The bean takes the place of the YAML policy lookup.
 - **Separate quotas.** Use a different `redbeanlimiter.key-prefix` for each application or environment that should have independent quotas. The default is `redbeanlimiter`. Policy names start with a letter or digit and can contain ASCII letters, digits, hyphens, and underscores.
-- **Disable enforcement.** Set `redbeanlimiter.enabled=false`.
+- **Disable enforcement.** Set `redbeanlimiter.enabled=false`. The limiter is enabled by default. The setting accepts Spring boolean values such as `true` and `1` or `false` and `0`. A blank or invalid value stops startup.
 
 Use a public Spring bean method called through its proxy. Calls through `this` bypass Spring AOP. A `key` expression must return a nonblank string. Use `#p0` for the first argument or a name such as `#readerId` when the application is compiled with `-parameters`. In an application with authenticated callers, derive the key from their verified identity. [Spring AOP proxy behavior](https://docs.spring.io/spring-framework/reference/core/aop/proxying.html)
 

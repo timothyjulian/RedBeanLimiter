@@ -9,6 +9,8 @@ import io.github.timothyjulian.redbeanlimiter.RateLimitExceededException;
 import io.github.timothyjulian.redbeanlimiter.RateLimitPolicy;
 import io.github.timothyjulian.redbeanlimiter.RateLimitPolicyProvider;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
@@ -46,9 +48,10 @@ class RateLimitAutoConfigurationTest {
         });
     }
 
-    @Test
-    void rejectsAnInlineLimitBeforeInvokingTheMethod() {
-        app.run(context -> {
+    @ParameterizedTest
+    @ValueSource(strings = {"true", "1"})
+    void rejectsAnInlineLimitBeforeInvokingTheMethod(String enabled) {
+        app.withPropertyValues("redbeanlimiter.enabled=" + enabled).run(context -> {
             var redis = context.getBean(StringRedisTemplate.class);
             when(redis.execute(any(), eq(List.of("redbeanlimiter:featured:")), eq("2"), eq("1000"))).thenReturn(750L);
             var catalog = context.getBean(Catalog.class);
@@ -118,12 +121,22 @@ class RateLimitAutoConfigurationTest {
         });
     }
 
-    @Test
-    void disabledLimiterDoesNotCallRedis() {
-        app.withPropertyValues("redbeanlimiter.enabled=false").run(context -> {
+    @ParameterizedTest
+    @ValueSource(strings = {"false", "0"})
+    void disabledLimiterDoesNotCallRedis(String enabled) {
+        app.withPropertyValues("redbeanlimiter.enabled=" + enabled).run(context -> {
             assertThat(context.getBean(Catalog.class).featured()).isEqualTo("Juniper lamp");
             verify(context.getBean(StringRedisTemplate.class), never())
                     .execute(any(), anyList(), anyString(), anyString());
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"invalid", ""})
+    void invalidEnabledFlagFailsStartup(String enabled) {
+        app.withPropertyValues("redbeanlimiter.enabled=" + enabled).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasStackTraceContaining("redbeanlimiter.enabled");
         });
     }
 
