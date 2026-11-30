@@ -4,6 +4,9 @@ package io.github.timothyjulian.redbeanlimiter;
 @FunctionalInterface
 public interface RateLimitPolicyProvider {
 
-    /** Returns the current policy or {@code null} if the name is unknown. */
+    /**
+     * {@return the current policy or {@code null} if the name is unknown}
+     * @param name policy name from {@link RateLimit#value()}
+     */
     RateLimitPolicy findPolicy(String name);
 }

@@ -1,5 +1,48 @@
 # RedBeanLimiter
 
+RedBeanLimiter is a Spring Boot starter for method-level rate limiting. It uses Redis to enforce one fixed-window quota across application instances. Define a quota on a method, look it up by name, or supply it on each call.
+
+## Install from GitHub
+
+Use JDK 25 and Maven 3.6.3+ to build the starter. This release targets Spring Boot 4.1.3. From a checkout, install the starter and its parent POM into your local Maven repository.
+
+```sh
+git clone https://github.com/timothyjulian/RedBeanLimiter.git
+cd RedBeanLimiter
+mvn -pl starter -am install
+```
+
+Add this dependency to your application's `pom.xml`. For a tagged release, you can also use [GitHub Packages](#install-from-github-packages).
+
+```xml
+<dependency>
+    <groupId>io.github.timothyjulian</groupId>
+    <artifactId>redbeanlimiter-spring-boot-starter</artifactId>
+    <version>0.1.0</version>
+</dependency>
+```
+
+Connect your application to Redis using Spring Boot's `spring.data.redis.host` and `spring.data.redis.port` settings. The defaults are `localhost` and `6379`.
+
+## Limit a method
+
+This Spring bean admits three calls per reader in a ten-second window. A fourth call through the bean's proxy throws `RateLimitExceededException`, which carries the time until another call can succeed.
+
+```java
+import io.github.timothyjulian.redbeanlimiter.RateLimit;
+import org.springframework.stereotype.Service;
+
+@Service
+public class GreetingService {
+    @RateLimit(value = "greeting", key = "#p0", permits = 3, window = "10s")
+    public String greet(String reader) {
+        return "Hello, " + reader;
+    }
+}
+```
+
+### Change the quota at runtime
+
 Add `@DynamicRateLimit` to a Spring bean method to enforce a quota that can change while the application is running. On each call, the selected Spring bean supplies the Redis key, limit, window, and time unit. Application instances that return the same key share a counter.
 
 ```java
@@ -25,7 +68,7 @@ Build and launch the example from the repository root.
 
 ```sh
 mvn verify
-java -jar example/target/redbeanlimiter-example-0.1.0-SNAPSHOT.jar
+java -jar example/target/redbeanlimiter-example-0.1.0.jar
 ```
 
 Send four requests within ten seconds. The first three return `200`. The fourth returns `429` with a `Retry-After` header in seconds. A different reader ID gets its own quota.
@@ -41,17 +84,7 @@ The catalog reads `catalog.quota.permits` and `catalog.quota.window` on each req
 
 `GET /catalog/featured` uses an inline quota of two calls per ten seconds across all readers. Run a second copy of the JAR with `--server.port=8081` and split the requests between ports to see the shared limit.
 
-## Use the starter
-
-Run `mvn install` from this repository. Add the starter to a Spring Boot 4.1 application running on Java 25 and use Spring Boot's `spring.data.redis.*` settings to connect to Redis.
-
-```xml
-<dependency>
-    <groupId>io.github.timothyjulian</groupId>
-    <artifactId>redbeanlimiter-spring-boot-starter</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
-</dependency>
-```
+## Configure quotas
 
 - **Inline quota.** Use `@RateLimit(value = "featured", permits = 2, window = "10s")` to keep the quota on the method.
 - **Named quota.** Use `@RateLimit("search")` and set `redbeanlimiter.policies.search.permits` and `window` in application configuration.
@@ -92,5 +125,36 @@ If a source lookup throws `InterruptedException`, `@DynamicRateLimit` restores t
 `mvn verify` checks Spring Boot auto-configuration, method interception, policy lookup, and failure behavior. Run the command below against a disposable Redis instance on local port `6379` to also test atomicity, expiration, live quota changes, and shared quotas with `429` responses and retry headers across two running catalog instances.
 
 ```sh
-mvn verify -Dredbean.test.redis-port=6379
+mvn verify "-Dredbean.test.redis-port=6379"
 ```
+
+## Install from GitHub Packages
+
+Once a release has been published to GitHub Packages, add this repository to your application's `pom.xml` alongside the starter dependency shown above.
+
+```xml
+<repositories>
+    <repository>
+        <id>github-redbeanlimiter</id>
+        <url>https://maven.pkg.github.com/timothyjulian/RedBeanLimiter</url>
+    </repository>
+</repositories>
+```
+
+GitHub's Maven registry requires authentication even for public packages. Set `GITHUB_USER` to your GitHub username and `GITHUB_PACKAGES_TOKEN` to a personal access token (classic) with `read:packages` and read access to the repository. Add this entry under `<servers>` in your user `~/.m2/settings.xml`. [GitHub Maven registry documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-apache-maven-registry)
+
+```xml
+<server>
+    <id>github-redbeanlimiter</id>
+    <username>${env.GITHUB_USER}</username>
+    <password>${env.GITHUB_PACKAGES_TOKEN}</password>
+</server>
+```
+
+## Publish a release
+
+Set the version in the root POM and both module parents. Update the dependency and example JAR name in this README. Publish a GitHub Release for that commit with a matching tag, such as `v0.1.0`. GitHub Actions runs the full Redis test suite, checks the tag, and publishes the parent POM, starter JAR, sources, and Javadocs to GitHub Packages using its built-in token. The catalog stays available as a source example.
+
+## License
+
+Copyright 2026 Timothy Julian. Released under the [Apache License 2.0](LICENSE).

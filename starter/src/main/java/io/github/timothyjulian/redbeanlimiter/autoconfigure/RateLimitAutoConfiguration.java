@@ -14,6 +14,10 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
+/**
+ * Registers the rate-limiting aspect and the default policy lookup.
+ * @hidden
+ */
 @AutoConfiguration
 @Conditional(RateLimitAutoConfiguration.EnabledCondition.class)
 @EnableConfigurationProperties(RateLimitProperties.class)

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd"
+         child.project.url.inherit.append.path="false">
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>org.springframework.boot</groupId>
@@ -12,11 +13,37 @@
 
     <groupId>io.github.timothyjulian</groupId>
     <artifactId>redbeanlimiter</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
     <packaging>pom</packaging>
     <name>RedBeanLimiter</name>
     <description>Redis-backed rate limiting for Spring Boot methods</description>
     <url>https://github.com/timothyjulian/RedBeanLimiter</url>
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+        </license>
+    </licenses>
+    <developers>
+        <developer>
+            <id>timothyjulian</id>
+            <name>Timothy Julian</name>
+            <url>https://github.com/timothyjulian</url>
+        </developer>
+    </developers>
+    <scm child.scm.connection.inherit.append.path="false"
+         child.scm.developerConnection.inherit.append.path="false"
+         child.scm.url.inherit.append.path="false">
+        <connection>scm:git:https://github.com/timothyjulian/RedBeanLimiter.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/timothyjulian/RedBeanLimiter.git</developerConnection>
+        <url>https://github.com/timothyjulian/RedBeanLimiter</url>
+    </scm>
+    <distributionManagement>
+        <repository>
+            <id>github</id>
+            <url>https://maven.pkg.github.com/timothyjulian/RedBeanLimiter</url>
+        </repository>
+    </distributionManagement>
 
     <properties>
         <java.version>25</java.version>

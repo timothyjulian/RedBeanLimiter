@@ -12,9 +12,9 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface DynamicRateLimit {
 
-    /** Context passed to the source and reported when the quota is exceeded. */
+    /** {@return the context passed to the source and reported when the quota is exceeded} */
     String sourceContext();
 
-    /** Type of the Spring bean that supplies the key and quota. Use its interface for a JDK proxy. */
+    /** {@return the type of the Spring bean that supplies the key and quota} Use its interface for a JDK proxy. */
     Class<? extends DynamicRateLimitSourceData> source();
 }
