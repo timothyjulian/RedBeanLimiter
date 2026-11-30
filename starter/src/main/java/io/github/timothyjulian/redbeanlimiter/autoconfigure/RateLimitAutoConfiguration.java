@@ -1,6 +1,7 @@
 package io.github.timothyjulian.redbeanlimiter.autoconfigure;
 
 import io.github.timothyjulian.redbeanlimiter.RateLimitPolicyProvider;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionOutcome;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -26,8 +27,8 @@ public class RateLimitAutoConfiguration {
 
     @Bean
     RateLimitAspect redBeanRateLimitAspect(StringRedisTemplate redis, RateLimitPolicyProvider policies,
-            RateLimitProperties properties) {
-        return new RateLimitAspect(new RedisFixedWindow(redis), policies, properties.keyPrefix());
+            RateLimitProperties properties, BeanFactory beans) {
+        return new RateLimitAspect(new RedisFixedWindow(redis), policies, properties.keyPrefix(), beans);
     }
 
     static final class EnabledCondition extends SpringBootCondition {

@@ -88,6 +88,16 @@ class RedisFixedWindowTest {
         assertThat(second.retryAfterMillis(key, quota)).isZero();
     }
 
+    @Test
+    void comparesLargePermitCountsExactly() {
+        long permits = 9_007_199_254_740_993L;
+        redis.opsForValue().set(key, Long.toString(permits - 1), Duration.ofSeconds(30));
+
+        assertThat(first.retryAfterMillis(key, permits, 30_000)).isZero();
+        assertThat(second.retryAfterMillis(key, permits, 30_000)).isPositive();
+        assertThat(redis.opsForValue().get(key)).isEqualTo(Long.toString(permits));
+    }
+
     private static LettuceConnectionFactory connection(int port) {
         var factory = new LettuceConnectionFactory(new RedisStandaloneConfiguration("127.0.0.1", port));
         factory.afterPropertiesSet();

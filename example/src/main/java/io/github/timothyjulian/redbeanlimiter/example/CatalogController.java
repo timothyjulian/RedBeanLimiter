@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import io.github.timothyjulian.redbeanlimiter.DynamicRateLimit;
 import io.github.timothyjulian.redbeanlimiter.RateLimit;
 import io.github.timothyjulian.redbeanlimiter.RateLimitExceededException;
 import org.springframework.http.HttpHeaders;
@@ -24,7 +25,7 @@ class CatalogController {
     }
 
     @GetMapping("/catalog")
-    @RateLimit(value = "catalog", key = "#p0")
+    @DynamicRateLimit(sourceContext = "catalog", source = CatalogRateLimitSourceData.class)
     public List<String> catalog(@RequestHeader("X-Demo-Reader") String reader) {
         return List.of("Juniper lamp", "Fern bookshelf");
     }
